@@ -11,11 +11,13 @@ import { analyzeRange } from './analyze.js';
 import { suggestPhases, phasesInOrder, PHASES, PHASE_LABEL } from './phases.js';
 import { computeMetrics, landmarksAt, validHeight } from './metrics.js';
 import { drawSkeleton, drawHandTrail, drawHeadReference, SEG_COLORS } from './render.js';
-import { saveRecord, listRecords, deleteRecord, storageEstimate } from './store.js';
+import { saveRecord, saveRecords, listRecords, deleteRecord, storageEstimate } from './store.js';
 import { createLineTool, autoAnchors, drawLines } from './lines.js';
 import { initCompare } from './compare.js';
 import { initLearn } from './learn.js';
 import { predictSwing, featuresFrom } from './predict.js';
+import { createTrendView, focusHTML } from './progress.js';
+import { buildBackup, backupFileName, parseBackup, mergeRecords, BACKUP_MAX_BYTES } from './backup.js';
 import { mountOutcomeForm, predictionHTML, learningStatusHTML, outcomeSummary, hasOutcome, withFeatures, emptyOutcome } from './outcome.js';
 
 const $ = (s) => document.querySelector(s);
@@ -24,7 +26,7 @@ const overlay = $('#overlay');
 
 /* ---------------- 설정 저장(localStorage는 실패해도 동작하게) ---------------- */
 const SETTINGS_KEY = 'swing-analyzer:settings';
-const settings = { model: 'full', heightCm: null, lastClub: null };
+const settings = { model: 'full', heightCm: null, lastClub: null, lastBackupAt: null };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch { /* 무시 */ }
 const saveSettings = () => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* 무시 */ } };
 
@@ -635,6 +637,7 @@ function renderResult() {
       <div class="big">템포 ${fmt(tempo.ratio, 1)} : 1 <span class="badge ${tempo.ratioGrade}">${gradeText[tempo.ratioGrade]}</span></div>
       <div class="sub">백스윙 ${fmt(tempo.backSec, 2)}초 · 다운스윙 ${fmt(tempo.downSec, 2)}초 · 투어 평균 약 3 : 1</div>
     </div>
+    ${focusHTML(S.result, S.view)}
     ${main.length ? `<div class="mrow-summary">${summary}<span class="hint-inline">항목을 누르면 설명이 보여요</span></div>${main.map(row).join('')}` : ''}
     ${ref.length ? `<details class="fold"><summary>참고 지표 ${ref.length}개</summary>${ref.map(row).join('')}</details>` : ''}
     <details class="fold"><summary>측정 방법·한계</summary><ul class="notes">${allNotes.map((n) => `<li>${n}</li>`).join('')}</ul></details>`;
@@ -760,7 +763,83 @@ function renderDiag() {
   $('#diag-list').innerHTML = rows.join('');
 }
 
+/* ---------------- 백업·복원 ---------------- */
+function renderBackupStatus(rows) {
+  $('#btn-backup').disabled = !rows.length;
+  const since = settings.lastBackupAt;
+  const fresh = since ? rows.filter((r) => r.createdAt > since).length : rows.length;
+  let msg = '기록은 이 브라우저에만 저장돼요. 백업 파일이 있으면 휴대폰을 바꾸거나 데이터가 지워져도 되살릴 수 있어요.';
+  if (rows.length && since) {
+    const d = new Date(since);
+    msg = `마지막 백업 ${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()} · 그 뒤 새 기록 ${fresh}개.`;
+  } else if (rows.length) msg = `아직 백업하지 않았어요. ${msg}`;
+  $('#backup-status').textContent = `${msg}${rows.length ? ' 파일에 스윙 사진이 들어 있으니 공유할 때 주의하세요.' : ''}`;
+}
+
+$('#btn-backup').addEventListener('click', async () => {
+  const btn = $('#btn-backup');
+  btn.disabled = true;
+  try {
+    const rows = await listRecords();
+    if (!rows.length) return;
+    const now = Date.now();
+    const blob = await buildBackup(rows, settings, now);
+    const name = backupFileName(now);
+    const file = new File([blob], name, { type: 'application/json' });
+    let shared = false;
+    // 아이폰 홈 화면 앱에서는 파일 내려받기가 막힐 수 있어 공유 창으로 저장한다
+    if (navigator.standalone && navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); shared = true; } catch (err) { if (err?.name === 'AbortError') return; }
+    }
+    if (!shared) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+    }
+    settings.lastBackupAt = now;
+    saveSettings();
+    renderBackupStatus(rows);
+    toast(`기록 ${rows.length}개로 백업 파일을 만들었어요. 저장된 위치를 확인해 주세요.`, 4500);
+  } catch (err) {
+    toast(`백업하지 못했어요: ${err?.message || err}`, 5000);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('#backup-input').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    if (file.size > BACKUP_MAX_BYTES) throw new Error('파일이 너무 커요(최대 300MB).');
+    const data = parseBackup(await file.text());
+    const m = mergeRecords(await listRecords(), data.records);
+    if (m.toSave.length) await saveRecords(m.toSave);
+    // 설정은 비어 있을 때만 채운다
+    if (!settings.heightCm && validHeight(data.settings.heightCm)) {
+      settings.heightCm = validHeight(data.settings.heightCm);
+      $('#height-input').value = String(settings.heightCm);
+    }
+    if (!settings.lastClub) settings.lastClub = data.settings.lastClub;
+    saveSettings();
+    await renderHistory();
+    const parts = [`새 기록 ${m.added}개를 불러왔어요`];
+    if (m.filled) parts.push(`실제 결과 ${m.filled}개를 채웠어요`);
+    if (m.skipped) parts.push(`이미 있는 ${m.skipped}개는 그대로 뒀어요`);
+    if (data.invalid) parts.push(`읽을 수 없는 ${data.invalid}개는 건너뛰었어요`);
+    toast(`${parts.join('. ')}.`, 6000);
+  } catch (err) {
+    toast(`불러오지 못했어요: ${err?.message || err}`, 6000);
+  }
+});
+
 /* ---------------- 기록 ---------------- */
+const trendView = createTrendView($('#trend-card'));
 let historyUrls = [];
 async function renderHistory() {
   historyUrls.forEach((u) => URL.revokeObjectURL(u));
@@ -776,6 +855,8 @@ async function renderHistory() {
   const est = await storageEstimate();
   $('#history-usage').textContent = `${rows.length}개 저장됨${est?.usage ? ` · 사용량 약 ${fmt(est.usage / 1048576, 1)}MB` : ''}`;
   $('#learn-status').innerHTML = learningStatusHTML(rows);
+  renderBackupStatus(rows);
+  trendView.update(rows);
   if (!rows.length) { list.innerHTML = '<p class="empty">아직 저장한 기록이 없어요.</p>'; return; }
   const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
   list.innerHTML = rows.map((r) => {

@@ -328,3 +328,33 @@ select, input[type="number"] {
 .fold .notes { margin-top: 4px; }
 .pred-line { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; font-size: 15px; }
 .pred-k { font-size: 12.5px; color: var(--muted); font-weight: 700; min-width: 44px; }
+
+/* ===== 고칠 것·추이·백업 ===== */
+.focus-box { border: 1px solid var(--line); border-left: 4px solid var(--ok); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.focus-box.is-good { border-left-color: var(--good); }
+.focus-kicker { font-size: 12.5px; color: var(--muted); }
+.focus-title { font-size: 17px; font-weight: 800; margin: 2px 0 6px; }
+.focus-text { font-size: 14px; margin: 0 0 6px; }
+.tr-filters { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; margin: 8px 0; }
+.tr-filters select { min-width: 0; font-size: 14px; }
+.tr-summary { font-size: 14px; margin: 10px 0 6px; }
+.tr-chart { touch-action: pan-y; border-radius: 8px; }
+.tr-svg { display: block; max-width: 100%; }
+.tr-svg text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tr-band { fill: var(--good); opacity: .13; }
+.tr-grid { stroke: var(--line); stroke-width: 1; }
+.tr-day { stroke: var(--line); stroke-dasharray: 3 3; }
+.tr-line { fill: none; stroke: var(--info); stroke-width: 2; stroke-linejoin: round; }
+.tr-dot { fill: var(--info); stroke: var(--surface); stroke-width: 1; }
+.tr-cursor { stroke: var(--muted); }
+.tr-focus { fill: var(--info); stroke: var(--surface); stroke-width: 2; }
+.tr-readout { text-align: center; font-size: 13.5px; margin: 4px 0; font-variant-numeric: tabular-nums; }
+.tr-key { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -2px; background: color-mix(in srgb, var(--good) 25%, transparent); }
+.tr-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tr-table th, .tr-table td { text-align: right; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+.tr-table th:first-child, .tr-table td:first-child { text-align: left; }
+.backup-box { margin-bottom: 12px; }
+.backup-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.backup-row .btn { min-height: 44px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.backup-row:has(.sr-only:focus-visible) .file-btn { outline: 2px solid var(--accent); outline-offset: 2px; }

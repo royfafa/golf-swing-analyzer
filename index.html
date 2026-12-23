@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml" />
 <link rel="apple-touch-icon" href="icon.svg" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-<link rel="stylesheet" href="styles.css?v=8" />
+<link rel="stylesheet" href="styles.css?v=9" />
 </head>
 <body>
 <div class="app">
@@ -345,9 +345,18 @@
 
     <!-- ============ 기록 ============ -->
     <section class="panel" id="panel-history" hidden>
+      <article class="card" id="trend-card" hidden></article>
       <article class="card">
         <h2>내 스윙 기록</h2>
         <p class="muted" id="history-usage"></p>
+        <div class="backup-box">
+          <div class="backup-row">
+            <button type="button" class="btn btn-small" id="btn-backup">백업 파일 저장</button>
+            <label class="btn btn-small file-btn" for="backup-input">백업 불러오기</label>
+            <input type="file" id="backup-input" class="sr-only" accept=".json,application/json" />
+          </div>
+          <p class="hint" id="backup-status"></p>
+        </div>
         <div class="learn-box"><b>추측 학습 현황</b><div id="learn-status"></div></div>
         <div id="history-list" class="history-list"></div>
       </article>
@@ -401,6 +410,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 </div>
-<script type="module" src="js/app.js?v=8"></script>
+<script type="module" src="js/app.js?v=9"></script>
 </body>
 </html>

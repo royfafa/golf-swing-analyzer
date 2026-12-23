@@ -42,6 +42,11 @@ export function saveRecord(record) {
   return tx('readwrite', (s) => reqP(s.put(record)));
 }
 
+/** 여러 기록을 한 번에 저장한다. 하나라도 실패하면 전부 취소된다. */
+export function saveRecords(records) {
+  return tx('readwrite', (s) => Promise.all(records.map((r) => reqP(s.put(r)))));
+}
+
 export function listRecords() {
   return tx('readonly', (s) => reqP(s.getAll())).then((rows) => rows.sort((a, b) => b.createdAt - a.createdAt));
 }
