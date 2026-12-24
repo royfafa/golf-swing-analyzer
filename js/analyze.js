@@ -3,19 +3,21 @@
 
 import { seekTo } from './video.js';
 import { detectPose, resetTracking } from './pose.js';
+import { rotatedSize, drawRotated } from './rotate.js';
 
 /** 자세 추론용 캔버스의 긴 변 길이. 모델 입력이 256px이므로 이 이상은 속도만 느려진다. */
 const ANALYSIS_LONG_SIDE = 480;
 
 /**
  * @param {HTMLVideoElement} video
- * @param {{start:number, end:number, step:number, timeScale:number,
+ * @param {{start:number, end:number, step:number, timeScale:number, rotation?:number,
  *   onProgress?:(p:{done:number,total:number,fps:number})=>void,
  *   shouldAbort?:()=>boolean}} opt
  * @returns {Promise<{samples:Array<{t:number,lm:Array|null}>, diag:object, aborted:boolean}>}
  */
-export async function analyzeRange(video, { start, end, step, timeScale, onProgress, shouldAbort }) {
-  const vw = video.videoWidth, vh = video.videoHeight;
+export async function analyzeRange(video, { start, end, step, timeScale, rotation = 0, onProgress, shouldAbort }) {
+  // 회전을 적용한 뒤의 크기로 분석한다(누워 있는 영상도 사람이 서 있는 방향으로)
+  const { w: vw, h: vh } = rotatedSize(video.videoWidth, video.videoHeight, rotation);
   const scale = ANALYSIS_LONG_SIDE / Math.max(vw, vh);
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(vw * Math.min(1, scale));
@@ -36,7 +38,7 @@ export async function analyzeRange(video, { start, end, step, timeScale, onProgr
     if (shouldAbort?.()) { aborted = true; break; }
     const ok = await seekTo(video, times[i]);
     if (!ok) timeouts++;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    drawRotated(ctx, video, canvas.width, canvas.height, rotation);
     const lm = detectPose(canvas, stepMs);
     if (lm) detected++;
     samples.push({ t: times[i], lm });

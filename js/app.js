@@ -18,6 +18,7 @@ import { initLearn } from './learn.js';
 import { predictSwing, featuresFrom } from './predict.js';
 import { createTrendView, focusHTML } from './progress.js';
 import { buildBackup, backupFileName, parseBackup, mergeRecords, BACKUP_MAX_BYTES } from './backup.js';
+import { rotatedSize, drawRotated } from './rotate.js';
 import { mountOutcomeForm, predictionHTML, learningStatusHTML, outcomeSummary, hasOutcome, withFeatures, emptyOutcome } from './outcome.js';
 
 const $ = (s) => document.querySelector(s);
@@ -40,6 +41,7 @@ const S = {
   suggested: null, phases: null, edited: {}, activePhase: 'impact', warnings: [],
   result: null, snapshots: null, snapshotUrls: [], saved: false,
   analyzing: false, abort: false,
+  rotation: 0, // 시계 방향 회전(0/90/180/270). 누워 보이는 영상을 세우는 용도
 };
 
 const seekQueue = createSeekQueue(video, () => { updateTimecode(); draw(); });
@@ -127,6 +129,7 @@ async function loadFile(file) {
   S.outcome = null;
   lineTool.clear();
   lineTool.setMode(null);
+  S.rotation = 0;
   video.src = S.url;
   try {
     await waitForMetadata();
@@ -311,13 +314,37 @@ function loop() {
 }
 
 /** 오버레이 그리기 */
+/** 회전을 적용한 뒤 화면에 보이는 영상 크기 */
+const viewSize = () => rotatedSize(video.videoWidth, video.videoHeight, S.rotation);
+const viewAspect = () => { const { w, h } = viewSize(); return w / h; };
+
 /** 플레이어 비율을 브라우저가 알려 준 영상 크기에 맞춘다. 일부 안드로이드 브라우저는 첫 프레임 뒤에 크기를 바꿔 알려 준다(resize). */
 function applyStageAspect() {
   if (!video.videoWidth || !video.videoHeight) return;
-  $('#stage').style.setProperty('--ar', `${video.videoWidth} / ${video.videoHeight}`);
-  $('#stage').style.setProperty('--ar-num', String(video.videoWidth / video.videoHeight));
+  const { w, h } = viewSize();
+  const stage = $('#stage');
+  stage.style.setProperty('--ar', `${w} / ${h}`);
+  stage.style.setProperty('--ar-num', String(w / h));
+  stage.style.setProperty('--rot', `${S.rotation}deg`);
+  stage.classList.toggle('rot-swap', S.rotation % 180 !== 0);
+  stage.classList.toggle('rot-flip', S.rotation === 180);
+  $('#rotate-state').textContent = S.rotation ? `현재 ${S.rotation}° 돌림` : '원본 방향';
 }
 video.addEventListener('resize', applyStageAspect);
+
+$('#btn-rotate').addEventListener('click', () => {
+  if (S.analyzing) { toast('분석 중에는 돌릴 수 없어요.'); return; }
+  const hadWork = !!S.samples || lineTool.toJSON().lines?.length || lineTool.toJSON().ball;
+  S.rotation = (S.rotation + 90) % 360;
+  // 화면 좌표가 바뀌므로 이전 분석·보조선은 더 이상 맞지 않는다
+  resetAnalysis();
+  lineTool.clear();
+  lineTool.setMode(null);
+  applyStageAspect();
+  renderDiag();
+  draw();
+  if (hadWork) toast('방향이 바뀌어 이전 분석과 보조선을 지웠어요. 다시 분석해 주세요.');
+});
 
 function draw() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -480,7 +507,7 @@ $('#btn-analyze').addEventListener('click', async () => {
     renderDiag();
     const { step } = samplingInfo();
     const res = await analyzeRange(video, {
-      start: S.trim.start, end: S.trim.end, step, timeScale: S.tb.timeScale,
+      start: S.trim.start, end: S.trim.end, step, timeScale: S.tb.timeScale, rotation: S.rotation,
       shouldAbort: () => S.abort,
       onProgress: ({ done, total, fps }) => {
         $('#progress-fill').style.width = `${(done / total) * 100}%`;
@@ -510,7 +537,7 @@ $('#btn-analyze').addEventListener('click', async () => {
 
 /* ---------------- 5. 구간 확정 ---------------- */
 function startPhaseReview() {
-  const sug = suggestPhases(S.samples, { aspect: video.videoWidth / video.videoHeight, timeScale: S.tb.timeScale });
+  const sug = suggestPhases(S.samples, { aspect: viewAspect(), timeScale: S.tb.timeScale });
   S.warnings = sug.warnings;
   if (sug.times) {
     S.suggested = { ...sug.times };
@@ -585,7 +612,7 @@ $('#btn-confirm').addEventListener('click', async () => {
 /* ---------------- 6. 결과 ---------------- */
 function buildResult() {
   S.result = computeMetrics(S.samples, S.phases, {
-    view: S.view, aspect: video.videoWidth / video.videoHeight, timeScale: S.tb.timeScale,
+    view: S.view, aspect: viewAspect(), timeScale: S.tb.timeScale,
     heightCm: settings.heightCm,
   });
   S.saved = false;
@@ -676,14 +703,14 @@ async function makeSnapshots() {
   const box = $('#snapshots');
   box.innerHTML = '<p class="hint">스냅샷 만드는 중…</p>';
   const W = 320;
-  const H = Math.round(W * (video.videoHeight / video.videoWidth));
+  const H = Math.round(W / viewAspect());
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d');
   const back = video.currentTime;
   for (const k of PHASES) {
     await seekTo(video, S.phases[k]);
-    ctx.drawImage(video, 0, 0, W, H);
+    drawRotated(ctx, video, W, H, S.rotation);
     drawSkeleton(ctx, landmarksAt(S.samples, S.phases[k]), W, H, { lineWidth: 2 });
     drawLines(ctx, W, H, { ...lineTool.toJSON(), visible: lineTool.state.visible }, currentAnchors());
     // eslint-disable-next-line no-await-in-loop
@@ -724,6 +751,7 @@ $('#btn-save').addEventListener('click', async () => {
     fileFps: S.fileFps,
     captureFps: S.mode === 'slowmo' ? S.captureFps : null,
     resolvedType: S.tb.resolvedType,
+    rotation: S.rotation,
     heightCm: settings.heightCm,
     timeScale: S.tb.timeScale,
     trim: { ...S.trim },
@@ -756,7 +784,7 @@ function renderDiag() {
   const rows = [];
   const add = (k, v, warn = false) => rows.push(`<dt>${k}</dt><dd${warn ? ' class="warn"' : ''}>${v}</dd>`);
   add('파일', `${S.file.name} (${fmt(S.file.size / 1048576, 1)}MB, ${S.file.type || '형식 미상'})`);
-  add('해상도', `${video.videoWidth}×${video.videoHeight}`);
+  add('해상도', `${video.videoWidth}×${video.videoHeight}${S.rotation ? ` (화면에서 ${S.rotation}° 돌림)` : ''}`);
   add('재생 길이', `${fmt(video.duration, 3)}초`);
   if (S.meta) {
     const m = S.meta;

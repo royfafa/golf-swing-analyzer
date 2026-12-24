@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml" />
 <link rel="apple-touch-icon" href="icon.svg" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-<link rel="stylesheet" href="styles.css?v=11" />
+<link rel="stylesheet" href="styles.css?v=12" />
 </head>
 <body>
 <div class="app">
@@ -47,6 +47,15 @@
       <!-- 2. 촬영 정보 -->
       <article class="card" id="step-setup" hidden>
         <h2><span class="num">2</span>촬영 정보 확인</h2>
+
+        <div class="field">
+          <span class="field-label">영상 방향</span>
+          <div class="rotate-row">
+            <button type="button" class="btn" id="btn-rotate">↻ 90° 돌리기</button>
+            <span class="hint" id="rotate-state">원본 방향</span>
+          </div>
+          <p class="hint">아래 영상이 누워 보이면 사람이 똑바로 설 때까지 눌러 주세요. 분석도 돌린 방향으로 해요.</p>
+        </div>
 
         <div class="field">
           <span class="field-label">촬영 방향 <em class="req">필수</em></span>
@@ -410,6 +419,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 </div>
-<script type="module" src="js/app.js?v=11"></script>
+<script type="module" src="js/app.js?v=12"></script>
 </body>
 </html>
