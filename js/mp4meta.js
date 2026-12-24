@@ -87,6 +87,18 @@ function readLeaf(dv, type, b, end, tr, parent) {
       // MOV는 minf 안에도 데이터 참조용 hdlr(alis/url)이 있으므로 mdia 직속 hdlr만 본다
       if (parent === 'mdia') tr.handler = fourcc(dv, b + 8);
       break;
+    case 'tkhd': {
+      // 트랙 헤더: 화면 회전 행렬과 표시 크기(휴대폰 세로 촬영은 가로 영상 + 90° 회전으로 저장되는 경우가 많다)
+      const m = b + (version === 1 ? 36 : 24) + 16;
+      if (m + 44 <= end) {
+        const fx = (at) => dv.getInt32(at) / 65536;
+        const a = fx(m), bb = fx(m + 4);
+        tr.rotation = ((Math.round(Math.atan2(bb, a) * 180 / Math.PI) % 360) + 360) % 360;
+        tr.trackWidth = Math.round(fx(m + 36));
+        tr.trackHeight = Math.round(fx(m + 40));
+      }
+      break;
+    }
     case 'mdhd':
       if (version === 1) {
         tr.timescale = dv.getUint32(b + 20);
@@ -151,5 +163,8 @@ function summarize(tr) {
     sttsEntries: stts.length,
     editCount: tr.editRates.length,
     editRates: tr.editRates,
+    rotation: tr.rotation ?? 0,
+    trackWidth: tr.trackWidth ?? 0,
+    trackHeight: tr.trackHeight ?? 0,
   };
 }

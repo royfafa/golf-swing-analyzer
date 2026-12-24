@@ -134,9 +134,7 @@ async function loadFile(file) {
     toast('이 영상을 브라우저가 열지 못했어요. 카메라 설정의 "호환성 우선(H.264)"으로 찍거나 다른 브라우저로 시도해 주세요.', 6000);
     return;
   }
-  const ar = video.videoWidth / video.videoHeight || 16 / 9;
-  $('#stage').style.setProperty('--ar', `${video.videoWidth} / ${video.videoHeight}`);
-  $('#stage').style.setProperty('--ar-num', String(ar));
+  applyStageAspect();
 
   S.meta = await readVideoMeta(file);
   S.duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : (S.meta?.durationSec || 0);
@@ -313,6 +311,14 @@ function loop() {
 }
 
 /** 오버레이 그리기 */
+/** 플레이어 비율을 브라우저가 알려 준 영상 크기에 맞춘다. 일부 안드로이드 브라우저는 첫 프레임 뒤에 크기를 바꿔 알려 준다(resize). */
+function applyStageAspect() {
+  if (!video.videoWidth || !video.videoHeight) return;
+  $('#stage').style.setProperty('--ar', `${video.videoWidth} / ${video.videoHeight}`);
+  $('#stage').style.setProperty('--ar-num', String(video.videoWidth / video.videoHeight));
+}
+video.addEventListener('resize', applyStageAspect);
+
 function draw() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = Math.round(overlay.clientWidth * dpr), h = Math.round(overlay.clientHeight * dpr);
@@ -757,6 +763,7 @@ function renderDiag() {
     add('컨테이너 fps', `대표 ${fmt(m.modeFps, 3)} · 평균 ${fmt(m.avgFps, 3)} · 범위 ${fmt(m.minFps, 1)}~${fmt(m.maxFps, 1)}`);
     add('프레임 수 / 길이', `${m.sampleCount}개 / ${fmt(m.durationSec, 3)}초`);
     add('가변 프레임(VFR)', m.isVFR ? `예 (시간표 ${m.sttsEntries}개 구간)` : `아니오 (시간표 ${m.sttsEntries}개 구간)`, m.isVFR);
+    if (m.trackWidth) add('저장 크기 / 회전', `${m.trackWidth}×${m.trackHeight} / ${m.rotation}°`, m.rotation % 180 !== 0 && (video.videoWidth > video.videoHeight) === (m.trackWidth > m.trackHeight));
     if (m.editCount) add('편집 목록 재생 속도', m.editRates.join(', '), m.editRates.some((r) => r !== 1));
   } else {
     add('컨테이너 정보', 'MP4/MOV 정보를 읽지 못함', true);
