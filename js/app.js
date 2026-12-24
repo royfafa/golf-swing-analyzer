@@ -368,6 +368,26 @@ $('#btn-draw-clear').addEventListener('click', () => { lineTool.clear(); lineToo
 $('#btn-draw-toggle').addEventListener('click', () => lineTool.toggleVisible());
 new ResizeObserver(() => draw()).observe(overlay);
 
+/* 플레이어 상단 고정 여부: 헤더 실제 높이(아이폰 노치 여백 포함)를 반영하고,
+   플레이어가 화면의 55%를 넘게 차지하면 아래 단계를 가리므로 고정하지 않는다. */
+function updatePlayerSticky() {
+  const header = document.querySelector('.app-header');
+  const headerH = header ? header.getBoundingClientRect().height : 0;
+  document.documentElement.style.setProperty('--header-h', `${Math.round(headerH)}px`);
+  const player = $('#player');
+  if (player.hidden) return;
+  const fits = player.getBoundingClientRect().height + headerH <= window.innerHeight * 0.55;
+  player.classList.toggle('is-sticky', fits);
+}
+{
+  const ro = new ResizeObserver(() => updatePlayerSticky());
+  ro.observe($('#player'));
+  const header = document.querySelector('.app-header');
+  if (header) ro.observe(header);
+  window.addEventListener('resize', updatePlayerSticky);
+  window.addEventListener('orientationchange', updatePlayerSticky);
+}
+
 /* ---------------- 3. 트림 ---------------- */
 $('#btn-trim-start').addEventListener('click', () => {
   const t = frameCenter(video.currentTime, S.fileFps);

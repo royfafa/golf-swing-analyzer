@@ -128,7 +128,10 @@ select, input[type="number"] {
 .timebase .warn { color: var(--warn); font-weight: 600; margin-top: 6px; }
 
 /* ===== 플레이어 ===== */
-.player-card { padding: 10px; position: sticky; top: 92px; z-index: 5; }
+.player-card { padding: 10px; position: relative; }
+/* 화면 높이에 여유가 있을 때만 상단 고정(app.js의 updatePlayerSticky가 판단).
+   세로 영상·작은 폰에서는 고정하면 아래 단계(트림 버튼 등)를 가려서 고정하지 않는다. */
+.player-card.is-sticky { position: sticky; top: var(--header-h, 92px); z-index: 5; }
 /* 결과 화면에서는 입력 폼을 가리지 않도록 고정 해제 */
 .player-card.no-stick { position: relative; top: auto; }
 .stage {
